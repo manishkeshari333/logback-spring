@@ -1,0 +1,371 @@
+We’ll analyze Logback through 8 real production scenarios:
+
+ ✔️ Scenario 1 — Basic Production Logback Setup
+
+ ✔️ Scenario 2 — Separate Logs per Log Level (INFO / ERROR split)
+
+ ✔️ Scenario 3 — Asynchronous Logging (High Performance Systems)
+
+ ✔️ Scenario 4 — Detailed Rolling Policies (Daily/Size/Hybrid rolling)
+
+ ✔️ Scenario 5 — JSON Logging for Microservices (ELK/Lokiready)
+
+ ✔️ Scenario 6 — Logging to Different Files Based on Packages (Domain separation)
+
+ ✔️ Scenario 7 — Masking Sensitive Data (custom Logback filters)
+
+ ✔️ Scenario 8 — Logging with Correlation IDs (MDC)
+
+
+
+<br>
+
+ ============================
+
+ 🟦 Scenario 1 — Basic Production Logback (Starter Template)
+
+ ============================
+
+This one is your “default productiongrade” logging setup.
+
+ logbackspring.xml
+
+xml
+<configuration scan="true">
+
+    <property name="LOG_PATTERN"
+              value="%d{yyyyMMdd HH:mm:ss.SSS} [%thread] %5level %logger{30}  %msg%n"/>
+
+    <appender name="Console" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="RollingFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/app.log</file>
+
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/app%d{yyyyMMdd}.gz</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appenderref ref="Console" />
+        <appenderref ref="RollingFile" />
+    </root>
+
+</configuration>
+
+
+✔️ Daily rotation
+✔️ 30day retention
+✔️ Logs to console + file
+✔️ Standard enterprise pattern
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 2 — Separate INFO and ERROR logs
+
+ =============================
+
+Used in banking, fintech, telecom where error logs must be isolated.
+
+
+
+ logbackspring.xml
+
+xml
+<appender name="INFO_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/info.log</file>
+    <filter class="ch.qos.logback.classic.filter.LevelFilter">
+        <level>INFO</level>
+        <onMatch>ACCEPT</onMatch>
+        <onMismatch>DENY</onMismatch>
+    </filter>
+    <encoder>
+        <pattern>%d %5level  %msg%n</pattern>
+    </encoder>
+</appender>
+
+<appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/error.log</file>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+        <level>ERROR</level>
+    </filter>
+    <encoder>
+        <pattern>%d %5level  %msg%n</pattern>
+    </encoder>
+</appender>
+
+<root level="INFO">
+    <appenderref ref="INFO_FILE"/>
+    <appenderref ref="ERROR_FILE"/>
+</root>
+
+
+✔️ info.log contains only INFO
+✔️ error.log contains only ERROR+
+✔️ Perfect for operational & support teams
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 3 — Asynchronous Logging (High Performance)
+
+ =============================
+
+Recommended for hightraffic systems, APIs with 500+ req/s, eventdriven systems.
+
+
+
+ Async appender
+
+xml
+<appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+    <appenderref ref="RollingFile"/>
+    <queueSize>5000</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+</appender>
+
+<root level="INFO">
+    <appenderref ref="ASYNC_FILE" />
+</root>
+
+
+✔️ Logging does not block business threads
+✔️ Huge boost under load
+✔️ Prevents latency from disk I/O
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 4 — Hybrid Rolling (Time + Size)
+
+ =============================
+
+Used in systems that log huge volumes (e.g., payment gateways).
+
+
+
+ logbackspring.xml
+
+xml
+<rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+    <fileNamePattern>logs/app%d{yyyyMMdd}.%i.gz</fileNamePattern>
+    <maxFileSize>100MB</maxFileSize>
+    <maxHistory>10</maxHistory>
+</rollingPolicy>
+
+
+✔️ New file daily
+✔️ AND whenever size reaches 100MB
+✔️ Ideal for highlogvolume apps
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 5 — JSON Logging for Microservices (ELK, Loki, Cloud)
+
+ =============================
+
+This is industry standard for:
+
+ K8s
+ AWS ECS / EKS
+ Docker logging
+ ELK stack
+ Loki/Grafana
+
+
+
+ Add dependency
+
+xml
+<dependency>
+    <groupId>net.logstash.logback</groupId>
+    <artifactId>logstashlogbackencoder</artifactId>
+    <version>7.4</version>
+</dependency>
+
+
+
+
+ JSON Appender
+
+xml
+<appender name="JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/app.json</file>
+
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+        <fileNamePattern>logs/app%d{yyyyMMdd}.json.gz</fileNamePattern>
+        <maxHistory>7</maxHistory>
+    </rollingPolicy>
+
+    <encoder class="net.logstash.logback.encoder.LoggingEventEncoder"/>
+</appender>
+
+<root level="INFO">
+    <appenderref ref="JSON"/>
+</root>
+
+
+Sample log:
+
+json
+{
+  "@timestamp": "20250110T09:01:23.123Z",
+  "level": "INFO",
+  "message": "Processing payment",
+  "thread": "main",
+  "logger": "com.example.PaymentService",
+  "mdc": {"correlationId": "98ab12cd"}
+}
+
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 6 — Log based on Package (Domain Separation)
+
+ =============================
+
+Used in large applications (banking, ERP, logistics).
+
+
+
+xml
+<logger name="com.myapp.payments" level="INFO" additivity="false">
+    <appenderref ref="PAYMENT_LOG" />
+</logger>
+
+<appender name="PAYMENT_LOG" class="ch.qos.logback.core.FileAppender">
+    <file>logs/payments.log</file>
+    <encoder>
+        <pattern>%d %5level [%thread] %logger  %msg%n</pattern>
+    </encoder>
+</appender>
+
+
+✔️ payments.log only stores paymentrelated logs
+✔️ powerful for debugging complex domains
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 7 — Mask Sensitive Data (PII masking filter)
+
+ =============================
+
+Many industries require masking:
+
+ phone numbers
+ emails
+ credit card numbers
+ tokens
+
+
+
+ Custom Logback Filter
+
+java
+public class SensitiveDataMaskingFilter extends TurboFilter {
+
+    private static final Pattern CARD = Pattern.compile("(?<=\\b\\d{4})\\d{8}(?=\\d{4}\\b)");
+
+    @Override
+    public FilterReply decide(Marker marker, Logger logger, Level level,
+                              String format, Object[] params, Throwable t) {
+
+        if (format != null) {
+            String masked = CARD.matcher(format).replaceAll("");
+            if (!masked.equals(format)) {
+                logger.info(masked);
+                return FilterReply.DENY;
+            }
+        }
+        return FilterReply.NEUTRAL;
+    }
+}
+
+
+Load it in Logback:
+
+xml
+<turboFilter class="com.myapp.logging.SensitiveDataMaskingFilter"/>
+
+
+✔️ Sensitive data never leaves the JVM
+✔️ PCIDSS friendly
+
+
+
+<br>
+
+ =============================
+
+ 🟦 Scenario 8 — Correlation IDs (MDC)
+
+ =============================
+
+Used in distributed microservices to trace user requests.
+
+
+
+ Pattern with MDC
+
+xml
+<property name="LOG_PATTERN"
+ value="%d{yyyyMMdd HH:mm:ss.SSS} [%thread] %X{correlationId} %5level %logger  %msg%n"/>
+
+
+ Filter to populate MDC
+
+java
+@Slf4j
+@Component
+public class CorrelationIdFilter extends OncePerRequestFilter {
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
+                                    FilterChain chain)
+            throws ServletException, IOException {
+
+        String id = Optional.ofNullable(req.getHeader("XCorrelationId"))
+                .orElse(UUID.randomUUID().toString());
+
+        MDC.put("correlationId", id);
+        res.setHeader("XCorrelationId", id);
+
+        chain.doFilter(req, res);
+        MDC.clear();
+    }
+}
+
+
+✔️ Every log line includes correlationId
+✔️ Essential for tracing across microservices
